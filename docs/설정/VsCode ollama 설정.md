@@ -151,3 +151,91 @@ models:
 공식 라이브러리(ollama.com/library/qwen3.6)에 30개 이상의 태그(quant, MLX, MTP, coding 등)가 있으니, `ollama list`나 사이트에서 하드웨어에 맞는 것을 확인하세요. 커뮤니티 uncensored/abliterated 버전도 많지만, 기본 공식 모델을 먼저 추천합니다.
 
 하드웨어(VRAM/RAM, GPU/Mac 여부)나 주요 용도(순수 코딩, 일반 대화, vision 등)를 알려주시면 더 구체적으로 추천해 드리겠습니다.
+
+
+**하드웨어 사양(16GB RAM, Radeon 780M 6GB 공유 메모리)에 맞는 Ollama + VS Code 추천 모델과 Continue.dev YAML 설정**입니다.
+
+Qwen3.6 27B/35B는 크기가 너무 커서(17GB+) 불가능합니다. 사용 가능한 메모리(~9.7GB)와 iGPU 공유를 고려해 **7B~8B급 코딩 특화 모델**을 추천합니다. 이 정도면 OS + VS Code + 모델을 동시에 돌리면서 실용적인 속도를 기대할 수 있습니다(GPU 오프로드 시 대략 10~20 t/s 수준, CPU 위주일 경우 더 느림).
+
+### 추천 모델 (우선순위 순)
+1. **메인 채팅/편집/에이전트용**: `qwen2.5-coder:7b` (~4.7~6GB)  
+   - 코딩에 최적화, FIM(Fill-in-the-Middle) 지원, 16GB RAM 환경에서 가장 안정적.
+2. **자동완성(Autocomplete)용**: `qwen2.5-coder:1.5b` (~1GB)  
+   - 빠르고 가벼워 실시간 탭 완성에 적합.
+3. **대안 (일반 + 추론)**: `qwen3:8b` 또는 `qwen3:4b` (더 가볍게 쓰고 싶을 때).  
+4. **임베딩**: `nomic-embed-text` (파일 검색/컨텍스트용).
+
+**설치 명령어** (터미널에서 실행):
+```bash
+ollama pull qwen2.5-coder:7b
+ollama pull qwen2.5-coder:1.5b
+ollama pull nomic-embed-text
+```
+
+테스트:
+```bash
+ollama run qwen2.5-coder:7b "Python으로 간단한 정렬 함수 작성해줘"
+```
+
+AMD 780M은 Vulkan 백엔드로 동작하는 경우가 많습니다. Ollama가 GPU를 제대로 쓰는지 `ollama ps`로 확인하세요. 필요 시 환경 변수 `OLLAMA_VULKAN=1` 등을 설정할 수 있습니다.
+
+### VS Code + Continue.dev 설정
+1. VS Code에서 **Continue** 확장 프로그램 설치.
+2. Continue 사이드바 → 기어 아이콘 → **Open Config** (또는 `Ctrl+Shift+P` → “Continue: Open Config”).
+3. `~/.continue/config.yaml` (또는 Windows: `%USERPROFILE%\.continue\config.yaml`) 파일을 아래 내용으로 교체/추가.
+
+**추천 config.yaml** (16GB RAM 최적화):
+```yaml
+name: Local Coding (16GB AMD)
+version: 0.0.1
+schema: v1
+
+models:
+  # 메인 채팅 / 코드 편집 / Apply
+  - name: Qwen2.5-Coder 7B
+    provider: ollama
+    model: qwen2.5-coder:7b
+    apiBase: http://localhost:11434
+    roles:
+      - chat
+      - edit
+      - apply
+    defaultCompletionOptions:
+      contextLength: 8192      # 메모리 여유를 위해 너무 크게 잡지 않음 (필요시 4096으로 줄이기)
+      temperature: 0.1
+      maxTokens: 2048
+
+  # 실시간 자동완성 (가벼운 모델)
+  - name: Qwen2.5-Coder 1.5B (Autocomplete)
+    provider: ollama
+    model: qwen2.5-coder:1.5b
+    apiBase: http://localhost:11434
+    roles:
+      - autocomplete
+    autocompleteOptions:
+      disable: false
+      maxPromptTokens: 1024
+      debounceDelay: 250
+      onlyMyCode: true
+
+  # 임베딩 (파일/코드베이스 검색용)
+  - name: Nomic Embed
+    provider: ollama
+    model: nomic-embed-text
+    roles:
+      - embed
+
+# 선택 사항: 규칙
+rules:
+  - 한국어로 답변하고, 코드는 명확하게 설명해주세요.
+  - 코드를 수정할 때는 변경 이유를 간단히 적어주세요.
+```
+
+### 사용 팁
+- Continue에서 모델을 선택하고 채팅하거나 `@file`로 파일을 참조하세요.
+- 메모리가 부족하면 `contextLength`를 4096으로 낮추거나, 메인 모델을 `qwen2.5-coder:3b` / `qwen3:4b`로 교체하세요.
+- 여러 모델을 동시에 로드하지 말고, 필요할 때만 전환하세요 (`ollama stop`으로 정리 가능).
+- 속도가 느리면 다른 프로그램을 종료하고, Ollama를 재시작해 보세요.
+- Agent 모드를 쓰려면 모델이 tool_use를 지원하는지 확인하고 `capabilities: [tool_use]`를 추가할 수 있습니다.
+
+이 설정으로 VS Code에서 로컬 코딩 어시스턴트로 충분히 활용 가능합니다. 특정 언어(Python, JS 등)나 더 가벼운/무거운 옵션이 필요하면 알려주세요!
