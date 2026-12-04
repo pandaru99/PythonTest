@@ -24,8 +24,9 @@ def make_filename(stock_name, base_prices, suffix):
 def calculate_multiple(base_prices):
     data = {}
     for base in base_prices:
-        prices = [round(base * (1 + r / 100)) for r in RATIOS]
-        data[f"{int(base):,}원"] = prices
+        # 소수점 3자리까지 계산
+        prices = [round(base * (1 + r / 100), 3) for r in RATIOS]
+        data[f"{base:,.3f}원"] = prices
     
     df = pd.DataFrame(data, index=[f"{r}%" for r in RATIOS])
     df.index.name = "상승률"
@@ -37,7 +38,7 @@ def save_to_excel(df, stock_name, base_prices):
     with pd.ExcelWriter(filename, engine='openpyxl') as writer:
         info_df = pd.DataFrame({
             "항목": ["종목명", "조회가격(기준금액)"],
-            "내용": [stock_name, ", ".join([f"{int(p):,}원" for p in base_prices])]
+            "내용": [stock_name, ", ".join([f"{p:,.3f}원" for p in base_prices])]
         })
         info_df.to_excel(writer, sheet_name='종목정보', index=False)
         df.to_excel(writer, sheet_name='상승파동비율')
@@ -67,18 +68,18 @@ def plot_graph(df, stock_name, base_prices):
         plt.plot(df.index, df[col], marker='o', linewidth=2.5, markersize=8,
                  label=col, color=colors[i % len(colors)])
         
-        # 각 포인트에 금액 표시
+        # 각 포인트에 소수점 3자리 금액 표시
         for x, y in zip(df.index, df[col]):
-            plt.annotate(f"{int(y):,}", 
+            plt.annotate(f"{y:,.3f}", 
                         (x, y),
                         textcoords="offset points",
-                        xytext=(0, 10),
+                        xytext=(0, 12),
                         ha='center',
-                        fontsize=9,
+                        fontsize=8,
                         color=colors[i % len(colors)],
                         fontweight='bold')
     
-    price_text = ", ".join([f"{int(p):,}원" for p in base_prices])
+    price_text = ", ".join([f"{p:,.3f}원" for p in base_prices])
     title = f"{stock_name} 상승 파동 비율\n(조회가격: {price_text})"
     
     plt.title(title, fontsize=16, pad=20)
@@ -117,8 +118,10 @@ try:
         
         print("\n" + "=" * 60)
         print(f"종목명: {stock_name}")
-        print(f"조회가격: {', '.join([f'{int(p):,}원' for p in base_list])}")
+        print(f"조회가격: {', '.join([f'{p:,.3f}원' for p in base_list])}")
         print("=" * 60)
+        # 소수점 3자리로 출력
+        pd.set_option('display.float_format', '{:,.3f}'.format)
         print(result_df.to_string())
         print("=" * 60)
         
